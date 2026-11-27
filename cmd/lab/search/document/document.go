@@ -11,7 +11,7 @@ import (
 
 type SpanWithKey struct {
 	Key  string `json:"key"`
-	Syll string `json:"syll"`
+	Syll string `json:"-"`
 	Span
 }
 type Span struct {

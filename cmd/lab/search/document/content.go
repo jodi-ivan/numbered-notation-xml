@@ -7,10 +7,10 @@ import (
 	"log"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/jodi-ivan/numbered-notation-xml/internal/entity"
 	"github.com/jodi-ivan/numbered-notation-xml/internal/musicxml"
-	"github.com/jodi-ivan/numbered-notation-xml/internal/repeat"
 	"github.com/jodi-ivan/numbered-notation-xml/svc/repository"
 )
 
@@ -23,6 +23,18 @@ func GetKeyWithSuffix(input map[string]SpanWithKey, suffix int, minMeasure ...in
 		}
 	}
 	return keys
+}
+
+func getMaxLyricNumber(ls []musicxml.Lyric) int {
+	result := 0
+
+	for _, l := range ls {
+		if l.Number > result {
+			result = l.Number
+		}
+	}
+
+	return result
 }
 
 func BuildContent(ctx context.Context, repo repository.Repository, metadata *repository.HymnMetadata, verse int) (string, []SpanWithKey) {
@@ -42,8 +54,6 @@ func BuildContent(ctx context.Context, repo repository.Repository, metadata *rep
 			measure.Build(ctx)
 		}
 
-		repeats := repeat.Collect(xmls.Part.Measures)
-
 		lCounter := map[int]int{}
 
 		lMapper := map[int]string{}
@@ -56,59 +66,95 @@ func BuildContent(ctx context.Context, repo repository.Repository, metadata *rep
 					continue
 				}
 
-				if prevTotalLyric != len(note.Lyric) && prevTotalLyric != -1 {
+				lyrics := note.Lyric
+
+				lyricMap := map[int]musicxml.Lyric{}
+
+				for _, l := range lyrics {
+					lyricMap[l.Number] = l
+				}
+
+				maxLyrics := getMaxLyricNumber(note.Lyric)
+				if maxLyrics > len(note.Lyric) {
+					lyricPlaceholder := make([]musicxml.Lyric, 0, maxLyrics)
+					for i := 1; i <= maxLyrics; i++ {
+						if l, ok := lyricMap[i]; ok {
+							lyricPlaceholder = append(lyricPlaceholder, l)
+						} else {
+							lyricPlaceholder = append(lyricPlaceholder, musicxml.Lyric{
+								Number:   1,
+								Syllabic: musicxml.LyricSyllabicTypeMiddle,
+								Text:     []musicxml.LyricText{{}},
+							})
+						}
+					}
+					lyrics = lyricPlaceholder
+
+				}
+
+				if prevTotalLyric != len(lyrics) && prevTotalLyric != -1 {
 					keys := GetKeyWithSuffix(contentMap, 2)
 
 					for _, key := range keys {
 						sp := contentMap[key]
-						sp.Start += len(lMapper[1])
-						sp.End += len(lMapper[1])
+						sp.Start += utf8.RuneCountInString(lMapper[1])
+						sp.End += utf8.RuneCountInString(lMapper[1])
 						contentMap[key] = sp
 					}
 
 					lMapper[1] += lMapper[2]
-					lCounter[1] += len(lMapper[2])
+					lCounter[1] += utf8.RuneCountInString(lMapper[2])
 					lMapper[2] = ""
 					lCounter[2] = 0
 
 				}
 
-				for _, l := range note.Lyric {
+				for _, l := range lyrics {
+					if len(l.Text) == 0 {
+						continue
+					}
+
 					syl := ""
 
 					for _, s := range l.Text {
 						syl += s.Value
 					}
 					// li := lyric.NewLyric()
-					if unicode.IsDigit(rune(syl[0])) {
+					if syl != "" && unicode.IsDigit(rune(syl[0])) {
 						syl = syl[2:]
 					}
 					lMapper[l.Number] += syl
 					before := lCounter[l.Number]
-					lCounter[l.Number] += len(syl)
+					lCounter[l.Number] += utf8.RuneCountInString(syl)
 
 					if l.Syllabic == musicxml.LyricSyllabicTypeEnd || l.Syllabic == musicxml.LyricSyllabicTypeSingle {
 						lMapper[l.Number] += " "
 						lCounter[l.Number] += 1
 
 					}
-					if len(repeats) > 0 {
-						key := fmt.Sprintf("%d:%d:%d", measure.Number, ni, l.Number)
-						contentMap[key] = SpanWithKey{Span: Span{before, lCounter[l.Number]}, Key: key, Syll: syl}
-					}
+
+					key := fmt.Sprintf("%d:%d:%d", measure.Number, ni, l.Number)
+					contentMap[key] = SpanWithKey{Span: Span{before, lCounter[l.Number]}, Key: key, Syll: syl}
 
 				}
 
-				prevTotalLyric = len(note.Lyric)
+				prevTotalLyric = getMaxLyricNumber(note.Lyric)
 			}
 		}
 
+		keys := GetKeyWithSuffix(contentMap, 2)
 		for part := 2; part <= 4; part++ {
 			if lMapper[part] != "" {
-				lMapper[1] += lMapper[part] + " "
-				lMapper[2] = ""
-				lCounter[1] += len(lMapper[part])
-				// FIXME: flatten here.
+
+				for _, key := range keys {
+					sp := contentMap[key]
+					sp.Start += utf8.RuneCountInString(lMapper[1])
+					sp.End += utf8.RuneCountInString(lMapper[1])
+					contentMap[key] = sp
+				}
+
+				lMapper[1] += lMapper[part]
+				lCounter[1] += utf8.RuneCountInString(lMapper[part])
 			}
 		}
 
@@ -118,7 +164,12 @@ func BuildContent(ctx context.Context, repo repository.Repository, metadata *rep
 			flatten = append(flatten, v)
 		}
 
-		return lMapper[1], flatten
+		if len(keys) > 1 {
+			return lMapper[1], flatten
+
+		}
+
+		return lMapper[1], nil
 
 	}
 

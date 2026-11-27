@@ -29,6 +29,7 @@ type Lyric struct {
 	Syllabic   musicxml.LyricSyllabic
 	Verse      int
 	Highlights params.Span
+	Number     int
 }
 
 type Slur struct {

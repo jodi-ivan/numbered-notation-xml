@@ -2,11 +2,10 @@ package staff
 
 import (
 	"context"
-	"log"
-	"sort"
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/jodi-ivan/numbered-notation-xml/internal/entity"
 	"github.com/jodi-ivan/numbered-notation-xml/internal/musicxml"
@@ -18,7 +17,7 @@ func getTotalChar(note *entity.NoteRenderer) int {
 		return 0
 	}
 	whole := entity.LyricVal(note.Lyric[0].Text).String()
-	total := len(whole)
+	total := utf8.RuneCountInString(whole)
 
 	if unicode.IsDigit(rune(whole[0])) {
 		total -= 2
@@ -28,17 +27,6 @@ func getTotalChar(note *entity.NoteRenderer) int {
 		total++
 	}
 	return total
-}
-
-func PrintWithSortedKey(collection map[string]params.Span) { // complete this. AI!
-	keys := make([]string, 0, len(collection))
-	for k := range collection {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, k := range keys {
-		log.Println(k, collection[k])
-	}
 }
 
 func Highligts(ctx context.Context, notes []*entity.NoteRenderer) {
@@ -80,7 +68,7 @@ func Highligts(ctx context.Context, notes []*entity.NoteRenderer) {
 
 			for _, note := range notes {
 				if note.MeasureNumber == measureNumber && note.MeasureIndex == indexNote && len(note.Lyric) > 0 {
-					note.Lyric[lyricIndex].Highlights = params.Span{0, len(entity.LyricVal(note.Lyric[lyricIndex].Text))}
+					note.Lyric[lyricIndex].Highlights = params.Span{0, utf8.RuneCountInString(entity.LyricVal(note.Lyric[lyricIndex].Text).String())}
 				}
 			}
 
@@ -133,7 +121,7 @@ func Highligts(ctx context.Context, notes []*entity.NoteRenderer) {
 
 				note.Lyric[0].Highlights = params.Span{0, end - start - endSubSpan}
 				if strings.Contains(lyricVal, "'") && note.Lyric[0].Syllabic == musicxml.LyricSyllabicTypeSingle {
-					note.Lyric[0].Highlights = params.Span{0, len(lyricVal)}
+					note.Lyric[0].Highlights = params.Span{0, utf8.RuneCountInString(lyricVal)}
 
 				}
 

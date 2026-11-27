@@ -10,6 +10,7 @@ import (
 	"github.com/blevesearch/bleve/v2"
 	core "github.com/blevesearch/bleve/v2"
 	"github.com/blevesearch/bleve/v2/analysis/analyzer/custom"
+	"github.com/blevesearch/bleve/v2/analysis/char/asciifolding"
 	"github.com/blevesearch/bleve/v2/analysis/char/regexp"
 	"github.com/blevesearch/bleve/v2/analysis/token/lowercase"
 	"github.com/blevesearch/bleve/v2/analysis/token/ngram"
@@ -26,7 +27,7 @@ func init() {
 	indexMapping := core.NewIndexMapping()
 	var err error
 
-	var charFilters []string
+	charFilters := []string{asciifolding.Name}
 	for _, r := range stem.ElisionRules {
 		err := indexMapping.AddCustomCharFilter(r.Name, map[string]interface{}{
 			"type":    regexp.Name,

@@ -64,6 +64,7 @@ func (li *lyricInteractor) SetLyricRenderer(ctx context.Context, noteRenderer *e
 			l := entity.Lyric{
 				Syllabic: currLyric.Syllabic,
 				Verse:    currLyric.Verse,
+				Number:   currLyric.Number,
 			}
 
 			texts := []entity.Text{}
@@ -82,11 +83,11 @@ func (li *lyricInteractor) SetLyricRenderer(ctx context.Context, noteRenderer *e
 			}
 
 			if currLyric.Number > len(rawLyric) {
-
-				for i := len(rawLyric); i < currLyric.Number; i++ {
+				noteRenderer.Lyric = make([]entity.Lyric, 0, len(rawLyric))
+				for i := len(rawLyric); i <= currLyric.Number; i++ {
 					noteRenderer.Lyric = append(noteRenderer.Lyric, entity.Lyric{
 						Syllabic: musicxml.LyricSyllabicTypeMiddle,
-						Text:     []entity.Text{{}},
+						Text:     []entity.Text{},
 						Verse:    currLyric.Verse,
 					})
 				}

@@ -54,6 +54,7 @@ func (li *lyricInteractor) SetLyricRenderer(ctx context.Context, noteRenderer *e
 	// lyric
 	var lyricWidth, noteWidth, marginBottom int
 	countedLyric := 0
+	charLen := 0
 
 	if len(rawLyric) > 0 {
 
@@ -63,6 +64,7 @@ func (li *lyricInteractor) SetLyricRenderer(ctx context.Context, noteRenderer *e
 			l := entity.Lyric{
 				Syllabic: currLyric.Syllabic,
 				Verse:    currLyric.Verse,
+				Number:   currLyric.Number,
 			}
 
 			texts := []entity.Text{}
@@ -77,14 +79,15 @@ func (li *lyricInteractor) SetLyricRenderer(ctx context.Context, noteRenderer *e
 			l.Text = texts
 			if lyricText != "" {
 				countedLyric++
+				charLen = len(lyricText)
 			}
 
 			if currLyric.Number > len(rawLyric) {
-
-				for i := len(rawLyric); i < currLyric.Number; i++ {
+				noteRenderer.Lyric = make([]entity.Lyric, 0, len(rawLyric))
+				for i := len(rawLyric); i <= currLyric.Number; i++ {
 					noteRenderer.Lyric = append(noteRenderer.Lyric, entity.Lyric{
 						Syllabic: musicxml.LyricSyllabicTypeMiddle,
-						Text:     []entity.Text{{}},
+						Text:     []entity.Text{},
 						Verse:    currLyric.Verse,
 					})
 				}
@@ -120,6 +123,7 @@ func (li *lyricInteractor) SetLyricRenderer(ctx context.Context, noteRenderer *e
 	return VerseInfo{
 		MarginBottom: marginBottom,
 		HasLyric:     len(rawLyric) > 0,
+		CharLen:      charLen,
 	}
 }
 
@@ -206,7 +210,16 @@ func (li *lyricInteractor) RenderLyrics(ctx context.Context, y int, canv canvas.
 			if sty != "" {
 				styles = append(styles, sty)
 			}
-			canv.Text(xPos, int(yPos), lyricVal, styles...)
+			if l.Highlights[0] >= 0 && l.Highlights[1] > 0 {
+				elementHighlight, _, _ := params.Highlight(
+					lyricVal,
+					[]params.Span{{0, len(lyricVal)}}, 0, float64(xPos),
+					yPos)
+				canv.TextUnescaped(float64(xPos), yPos, elementHighlight)
+
+			} else {
+				canv.Text(xPos, int(yPos), lyricVal, styles...)
+			}
 			if noteYPositions[n.UUID] == nil {
 				noteYPositions[n.UUID] = []int64{}
 			}

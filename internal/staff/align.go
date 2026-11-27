@@ -136,11 +136,13 @@ func (rsa *renderStaffAlign) RenderWithAlign(ctx context.Context, canv canvas.Ca
 			}
 		}
 	}
+
+	Highligts(ctx, flatten)
 	lastMeasure := noteRenderer[len(noteRenderer)-1]
 	lastNote := lastMeasure[len(lastMeasure)-1]
 
 	added, lastPos := 0.0, lastNote.PositionX
-	_, rightLayoutMargin := layout.GetMargin(ctx)
+	leftLayoutMargin, rightLayoutMargin := layout.GetMargin(ctx)
 
 	staffMarginRight := lastPos
 
@@ -202,6 +204,8 @@ func (rsa *renderStaffAlign) RenderWithAlign(ctx context.Context, canv canvas.Ca
 		yPos += gregorian.STAFF_OFFSET + (int(margin.Bottom.Y) - margin.DefaultBottom)
 
 	}
+
+	rsa.StaffHighlights(ctx, canv, flatten, yPos, leftLayoutMargin, lastPos, stafflines)
 
 	hypenYPos := map[string][]int64{}
 

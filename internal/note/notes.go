@@ -33,6 +33,7 @@ func ConvertToRenderer(ctx context.Context, x, y, measureIdx, pos int, measure m
 		TimeModifications:  note.TimeModification,
 
 		LeadingHeader: measure.PrefixHeader[measureIdx],
+		MeasureIndex:  measureIdx,
 		// IndexPosition: pos + note.IndexPosition + data.IndexStart,
 	}
 

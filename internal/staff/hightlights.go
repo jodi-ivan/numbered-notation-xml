@@ -8,7 +8,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/jodi-ivan/numbered-notation-xml/internal/entity"
+	"github.com/jodi-ivan/numbered-notation-xml/internal/lyric"
 	"github.com/jodi-ivan/numbered-notation-xml/internal/musicxml"
+	"github.com/jodi-ivan/numbered-notation-xml/internal/staff/lines"
+	"github.com/jodi-ivan/numbered-notation-xml/utils/canvas"
 	"github.com/jodi-ivan/numbered-notation-xml/utils/params"
 )
 
@@ -40,7 +43,7 @@ func Highligts(ctx context.Context, notes []*entity.NoteRenderer) {
 		return
 	}
 
-	if len(notes) == 0 || len(notes[0].Lyric) == 0 {
+	if len(notes) == 0 {
 		return
 	}
 
@@ -62,9 +65,9 @@ func Highligts(ctx context.Context, notes []*entity.NoteRenderer) {
 			}
 		}
 
-		for _, pos := range locs {
-			locs := strings.Split(pos, ":")
-			measureNumber, indexNote, lyricIndex := parseInt(locs[0]), parseInt(locs[1]), parseInt(locs[2])-1
+		for _, loc := range locs {
+			pos := strings.Split(loc, ":")
+			measureNumber, indexNote, lyricIndex := parseInt(pos[0]), parseInt(pos[1]), parseInt(pos[2])-1
 
 			for _, note := range notes {
 				if note.MeasureNumber == measureNumber && note.MeasureIndex == indexNote && len(note.Lyric) > 0 {
@@ -116,7 +119,6 @@ func Highligts(ctx context.Context, notes []*entity.NoteRenderer) {
 				if unicode.IsDigit(rune(lyricVal[0])) {
 					start -= 2
 					end -= 2
-					continue
 				}
 
 				note.Lyric[0].Highlights = params.Span{0, end - start - endSubSpan}
@@ -134,4 +136,64 @@ func Highligts(ctx context.Context, notes []*entity.NoteRenderer) {
 			noteIndex++
 		}
 	}
+}
+
+func (rsa *renderStaffAlign) ScanForHighlight(notes []*entity.NoteRenderer) map[int][][2]int {
+	results := make(map[int][][2]int)
+
+	for _, note := range notes {
+		for _, l := range note.Lyric {
+			if l.Highlights[0] >= 0 && l.Highlights[1] == 0 {
+				continue
+			}
+
+			var start, end int
+
+			switch l.Syllabic {
+			case musicxml.LyricSyllabicTypeBegin:
+				start = note.PositionX
+				results[l.Number] = append(results[l.Number], [2]int{start, 0})
+
+			case musicxml.LyricSyllabicTypeEnd:
+				end = note.PositionX + int(rsa.Lyric.CalculateLyricWidth(entity.LyricVal(l.Text).String()))
+				if len(results[l.Number]) == 0 {
+					results[l.Number] = [][2]int{{}}
+				}
+				lastSpanIdx := len(results[l.Number]) - 1
+				lastSpan := (results[l.Number])[lastSpanIdx]
+				lastSpan[1] = end - lastSpan[0]
+				results[l.Number][lastSpanIdx] = lastSpan
+			case musicxml.LyricSyllabicTypeSingle:
+				start = note.PositionX
+				end = int(rsa.Lyric.CalculateLyricWidth(entity.LyricVal(l.Text).String()))
+				results[l.Number] = append(results[l.Number], [2]int{start, end})
+			default:
+				continue
+			}
+
+		}
+	}
+	return results
+}
+
+func (rsa *renderStaffAlign) StaffHighlights(ctx context.Context, canv canvas.Canvas, notes []*entity.NoteRenderer, yPos, leftLayoutMargin, lastPos int, stafflines lines.LineStaff) {
+	spans := rsa.ScanForHighlight(notes)
+	yOffset := 0
+	for lyricNumber, l := range spans {
+		yOffset = ((lyricNumber - 1) * lyric.LINE_BETWEEN_LYRIC)
+
+		for _, span := range l {
+			start := span[0]
+			if start == 0 {
+				start = leftLayoutMargin + ((stafflines.GetLeftIndent(ctx, 2) - leftLayoutMargin) / 2)
+				span[1] = span[1] - start
+			}
+			end := span[1]
+			if end == 0 {
+				end = lastPos - start
+			}
+			canv.Rect(start-2, yPos+yOffset+10, end+4, 24, `fill="#E3EFEC"`)
+		}
+	}
+
 }

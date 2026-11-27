@@ -156,6 +156,7 @@ func init() {
 			"'ngajak":   "mengajak",
 			"selamanya": "selamalamanya",
 			"kanak":     "anak",
+			"memuji":    "puji",
 		}}, nil
 	})
 }

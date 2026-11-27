@@ -84,6 +84,7 @@ type NoteRenderer struct {
 
 	// internal use
 	IndexPosition          int
+	MeasureIndex           int
 	IsAdditional           bool
 	IsLengthTakenFromLyric bool
 	IsNewLine              bool

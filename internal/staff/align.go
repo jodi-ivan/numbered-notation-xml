@@ -209,7 +209,12 @@ func (rsa *renderStaffAlign) RenderWithAlign(ctx context.Context, canv canvas.Ca
 	start, end := 0, 0
 	for i, n := range flatten {
 		hasHighlight := func(n *entity.NoteRenderer) bool {
-			return len(n.Lyric) > 0 && n.Lyric[0].Highlights[0] >= 0 && n.Lyric[0].Highlights[1] > 0
+			for _, l := range n.Lyric {
+				if l.Highlights[0] >= 0 && l.Highlights[1] > 0 {
+					return true
+				}
+			}
+			return false
 		}
 
 		if hasHighlight(n) {
@@ -217,32 +222,45 @@ func (rsa *renderStaffAlign) RenderWithAlign(ctx context.Context, canv canvas.Ca
 				start = n.PositionX
 			}
 
-			if i == 0 && (n.Lyric[0].Syllabic != musicxml.LyricSyllabicTypeBegin && n.Lyric[0].Syllabic != musicxml.LyricSyllabicTypeSingle) {
-				// FIXME: what if the gregorian turned off?
-				start = leftLayoutMargin + ((stafflines.GetLeftIndent(ctx, n.MeasureNumber) - leftLayoutMargin) / 2)
-			}
-
-			end = n.PositionX + int(rsa.Lyric.CalculateLyricWidth(entity.LyricVal(n.Lyric[0].Text).String()))
 			nexthl := false
 			if i < len(flatten)-1 {
 				nexthl = hasHighlight(flatten[i+1])
 			}
-			isLastNote := (i == len(flatten)-1) || (i == len(flatten)-2 && flatten[i+1].Barline != nil)
-			if isLastNote || (!nexthl && (n.Lyric[0].Syllabic == musicxml.LyricSyllabicTypeEnd || n.Lyric[0].Syllabic == musicxml.LyricSyllabicTypeSingle)) {
+
+			yOffset := 0
+			for idx, l := range n.Lyric {
+				if l.Highlights[0] == 0 && l.Highlights[1] == 0 {
+					continue
+				}
+				start = n.PositionX
+				yOffset = (idx * lyric.LINE_BETWEEN_LYRIC)
+				if i == 0 && (l.Syllabic != musicxml.LyricSyllabicTypeBegin && l.Syllabic != musicxml.LyricSyllabicTypeSingle) {
+					// FIXME: what if the gregorian turned off?
+					start = leftLayoutMargin + ((stafflines.GetLeftIndent(ctx, n.MeasureNumber) - leftLayoutMargin) / 2)
+				}
+
+				end = start + int(rsa.Lyric.CalculateLyricWidth(entity.LyricVal(l.Text).String()))
+				isLastNote := (i == len(flatten)-1) || (i == len(flatten)-2 && flatten[i+1].Barline != nil)
 				if start != 0 && end != 0 {
 					rectEnd := end - start
 					if isLastNote {
 						rectEnd = lastPos - start
+					} else if nexthl {
+						rectEnd = (flatten[i+1].PositionX - n.PositionX) // - end
 					}
 
-					canv.Rect(start, yPos+10, rectEnd, 24, `fill="#E3EFEC"`)
+					canv.Rect(start-2, yPos+yOffset+10, rectEnd+4, 24, `fill="#E3EFEC"`)
 					start, end = 0, 0
 				}
+				// }
 			}
+			// FIXME: this was removed. why? this is needed for to end of line highlighting
+			// if start != 0 {
+			// 	canv.Rect(start, yPos+10, lastPos-start, 24, `fill="#E3EFEC"`)
+
+			// }
+
 		}
-	}
-	if start != 0 {
-		canv.Rect(start, yPos+10, lastPos-start, 24, `fill="#E3EFEC"`)
 
 	}
 

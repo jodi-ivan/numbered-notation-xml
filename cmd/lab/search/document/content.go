@@ -10,11 +10,24 @@ import (
 
 	"github.com/jodi-ivan/numbered-notation-xml/internal/entity"
 	"github.com/jodi-ivan/numbered-notation-xml/internal/musicxml"
+	"github.com/jodi-ivan/numbered-notation-xml/internal/repeat"
 	"github.com/jodi-ivan/numbered-notation-xml/svc/repository"
 )
 
-func BuildContent(ctx context.Context, repo repository.Repository, metadata *repository.HymnMetadata, verse int) string {
+func GetKeyWithSuffix(input map[string]SpanWithKey, suffix int, minMeasure ...int) []string {
+	var keys []string
+	for key := range input {
+		parts := strings.Split(key, ":")
+		if len(parts) == 3 && parts[2] == fmt.Sprintf("%d", suffix) {
+			keys = append(keys, key)
+		}
+	}
+	return keys
+}
+
+func BuildContent(ctx context.Context, repo repository.Repository, metadata *repository.HymnMetadata, verse int) (string, []SpanWithKey) {
 	if verse == 1 {
+		contentMap := map[string]SpanWithKey{}
 		path := fmt.Sprintf("files/scores/musicxml/kj-%03d.musicxml", metadata.Number)
 		if metadata.Variant.String != "" {
 			path = fmt.Sprintf("files/scores/musicxml/kj-%03d%s.musicxml", metadata.Number, metadata.Variant.String)
@@ -22,21 +35,42 @@ func BuildContent(ctx context.Context, repo repository.Repository, metadata *rep
 		xmls, err := repo.GetMusicXML(context.Background(), path)
 		if err != nil {
 			log.Println("failed to get the xml data, err:", err.Error())
-			return ""
+			return "", nil
 		}
+
+		for _, measure := range xmls.Part.Measures {
+			measure.Build(ctx)
+		}
+
+		repeats := repeat.Collect(xmls.Part.Measures)
+
+		lCounter := map[int]int{}
 
 		lMapper := map[int]string{}
 		prevTotalLyric := -1
 		for _, measure := range xmls.Part.Measures {
 			measure.Build(ctx)
-			for _, note := range measure.Notes {
+
+			for ni, note := range measure.Notes {
 				if len(note.Lyric) == 0 {
 					continue
 				}
 
 				if prevTotalLyric != len(note.Lyric) && prevTotalLyric != -1 {
+					keys := GetKeyWithSuffix(contentMap, 2)
+
+					for _, key := range keys {
+						sp := contentMap[key]
+						sp.Start += len(lMapper[1])
+						sp.End += len(lMapper[1])
+						contentMap[key] = sp
+					}
+
 					lMapper[1] += lMapper[2]
+					lCounter[1] += len(lMapper[2])
 					lMapper[2] = ""
+					lCounter[2] = 0
+
 				}
 
 				for _, l := range note.Lyric {
@@ -50,9 +84,17 @@ func BuildContent(ctx context.Context, repo repository.Repository, metadata *rep
 						syl = syl[2:]
 					}
 					lMapper[l.Number] += syl
+					before := lCounter[l.Number]
+					lCounter[l.Number] += len(syl)
 
 					if l.Syllabic == musicxml.LyricSyllabicTypeEnd || l.Syllabic == musicxml.LyricSyllabicTypeSingle {
 						lMapper[l.Number] += " "
+						lCounter[l.Number] += 1
+
+					}
+					if len(repeats) > 0 {
+						key := fmt.Sprintf("%d:%d:%d", measure.Number, ni, l.Number)
+						contentMap[key] = SpanWithKey{Span: Span{before, lCounter[l.Number]}, Key: key, Syll: syl}
 					}
 
 				}
@@ -64,17 +106,26 @@ func BuildContent(ctx context.Context, repo repository.Repository, metadata *rep
 		for part := 2; part <= 4; part++ {
 			if lMapper[part] != "" {
 				lMapper[1] += lMapper[part] + " "
+				lMapper[2] = ""
+				lCounter[1] += len(lMapper[part])
+				// FIXME: flatten here.
 			}
 		}
 
-		return lMapper[1]
+		flatten := make([]SpanWithKey, 0, len(contentMap))
+
+		for _, v := range contentMap {
+			flatten = append(flatten, v)
+		}
+
+		return lMapper[1], flatten
 
 	}
 
 	result := ""
 
 	if _, ok := metadata.Verse[verse]; !ok {
-		return ""
+		return "", nil
 	}
 	whole := [][]entity.LyricWordVerse{}
 
@@ -89,7 +140,7 @@ func BuildContent(ctx context.Context, repo repository.Repository, metadata *rep
 		}
 	}
 
-	return result
+	return result, nil
 }
 
 func buildContentWithOffsets(verses []VerseDoc) (string, []VerseDoc) {

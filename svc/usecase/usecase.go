@@ -12,6 +12,7 @@ import (
 	"github.com/jodi-ivan/numbered-notation-xml/internal/entity"
 	"github.com/jodi-ivan/numbered-notation-xml/internal/musicxml"
 	"github.com/jodi-ivan/numbered-notation-xml/internal/renderer"
+	"github.com/jodi-ivan/numbered-notation-xml/internal/repeat"
 	svc "github.com/jodi-ivan/numbered-notation-xml/svc/entity"
 	"github.com/jodi-ivan/numbered-notation-xml/svc/repository"
 	"github.com/jodi-ivan/numbered-notation-xml/utils/canvas"
@@ -45,37 +46,15 @@ func New(config config.Config, repo repository.Repository, renderer renderer.Ren
 	}
 }
 
-func collectRepeat(measures []musicxml.Measure) [][2]int {
-	result := [][2]int{}
-	// check if there is any repeat at all
-	for i := 0; i < len(measures); i++ {
-		for _, b := range measures[i].Barline {
-			if b.Repeat != nil {
-				switch b.Repeat.Direction {
-				case musicxml.BarLineRepeatDirectionForward:
-					result = append(result, [2]int{measures[i].Number})
-				case musicxml.BarLineRepeatDirectionBackward:
-					// closing
-					if len(result) == 0 {
-						result = append(result, [2]int{1}) // beginning of the measure
-					}
-					lastKnown := result[len(result)-1]
-					lastKnown[1] = measures[i].Number
-					result[len(result)-1] = lastKnown
-				}
-			}
-		}
-	}
-	return result
-}
+func ProcessRepeats(ctx context.Context, music *musicxml.MusicXML) {
 
-func ProcessRepeats(music *musicxml.MusicXML) {
-
-	repeats := collectRepeat(music.Part.Measures)
+	repeats := repeat.Collect(music.Part.Measures)
 
 	if len(repeats) == 0 {
 		return
 	}
+	params.SetRepeats(ctx, repeats)
+
 	bli := barline.NewBarline()
 
 	measureMap := map[int]*musicxml.Measure{}
@@ -187,7 +166,7 @@ func (i *interactor) RenderHymn(ctx context.Context, canv canvas.Canvas, hymnNum
 		}
 	}
 
-	ProcessRepeats(&music)
+	ProcessRepeats(ctx, &music)
 
 	metaData, err := i.repo.GetHymnMetaData(ctx, hymnNum, variant...)
 	if err != nil {
@@ -228,6 +207,14 @@ func (i *interactor) RenderHymn(ctx context.Context, canv canvas.Canvas, hymnNum
 			for v, verseHit := range h.Verse {
 				spans[strconv.Itoa(v)] = verseHit.SpanVerse
 			}
+
+			if len(param.HighlighterRepeat) == 0 { // only interested the first verse mapping
+				param.HighlighterRepeat = map[string]params.Span{}
+				for k, v := range h.ContentMapping {
+					param.HighlighterRepeat[k] = params.Span{v.Start, v.End}
+				}
+			}
+
 		}
 		param.Hightliter = map[string][]params.Span{}
 		for k, v := range spans {

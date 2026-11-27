@@ -2,7 +2,11 @@ package staff
 
 import (
 	"context"
+	"log"
+	"sort"
+	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/jodi-ivan/numbered-notation-xml/internal/entity"
 	"github.com/jodi-ivan/numbered-notation-xml/internal/musicxml"
@@ -13,12 +17,28 @@ func getTotalChar(note *entity.NoteRenderer) int {
 	if len(note.Lyric) == 0 {
 		return 0
 	}
-	total := len(entity.LyricVal(note.Lyric[0].Text).String())
+	whole := entity.LyricVal(note.Lyric[0].Text).String()
+	total := len(whole)
+
+	if unicode.IsDigit(rune(whole[0])) {
+		total -= 2
+	}
 
 	if note.Lyric[0].Syllabic == musicxml.LyricSyllabicTypeEnd || note.Lyric[0].Syllabic == musicxml.LyricSyllabicTypeSingle {
 		total++
 	}
 	return total
+}
+
+func PrintWithSortedKey(collection map[string]params.Span) { // complete this. AI!
+	keys := make([]string, 0, len(collection))
+	for k := range collection {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		log.Println(k, collection[k])
+	}
 }
 
 func Highligts(ctx context.Context, notes []*entity.NoteRenderer) {
@@ -36,15 +56,47 @@ func Highligts(ctx context.Context, notes []*entity.NoteRenderer) {
 		return
 	}
 
+	parseInt := func(val string) int {
+		res, _ := strconv.ParseInt(val, 10, 64)
+		return int(res)
+	}
+
+	repeats := params.GetRepeats(ctx)
+	if len(repeats) > 0 {
+
+		locs := []string{}
+		for _, span := range spans {
+			for k, v := range param.HighlighterRepeat {
+				if (v[0] >= span[0] && v[1] <= span[1]) || (span[1] >= v[0] && span[1] <= v[1]) {
+					// log.Println("============ FOUND IT, lalalala", span, k)
+					locs = append(locs, k)
+				}
+			}
+		}
+
+		for _, pos := range locs {
+			locs := strings.Split(pos, ":")
+			measureNumber, indexNote, lyricIndex := parseInt(locs[0]), parseInt(locs[1]), parseInt(locs[2])-1
+
+			for _, note := range notes {
+				if note.MeasureNumber == measureNumber && note.MeasureIndex == indexNote && len(note.Lyric) > 0 {
+					note.Lyric[lyricIndex].Highlights = params.Span{0, len(entity.LyricVal(note.Lyric[lyricIndex].Text))}
+				}
+			}
+
+		}
+
+		return
+	}
+
 	noteIndex := 0
 
 	for _, span := range spans {
+
 		start, end := span[0], span[1]
 
 		currentWord := 0
 
-		// Move forward until we reach the first note that
-		// could overlap this span.
 		for noteIndex < len(notes) {
 			note := notes[noteIndex]
 			noteLength := getTotalChar(note)
@@ -67,11 +119,17 @@ func Highligts(ctx context.Context, notes []*entity.NoteRenderer) {
 
 			// We have an overlap.
 			if len(note.Lyric) > 0 {
+
 				endSubSpan := currentWord
 				if endSubSpan == 0 {
 					endSubSpan += noteLength
 				}
 				lyricVal := entity.LyricVal(note.Lyric[0].Text).String()
+				if unicode.IsDigit(rune(lyricVal[0])) {
+					start -= 2
+					end -= 2
+					continue
+				}
 
 				note.Lyric[0].Highlights = params.Span{0, end - start - endSubSpan}
 				if strings.Contains(lyricVal, "'") && note.Lyric[0].Syllabic == musicxml.LyricSyllabicTypeSingle {
@@ -79,14 +137,6 @@ func Highligts(ctx context.Context, notes []*entity.NoteRenderer) {
 
 				}
 
-				// log.Printf(
-				// 	"=================FOUND INTERSECTION span [%d,%d) note [%d,%d) lyric=%q",
-				// 	start,
-				// 	end,
-				// 	param.HightliterCtr,
-				// 	noteEnd,
-				// 	entity.LyricVal(note.Lyric[0].Text).String(),
-				// )
 				currentWord += noteLength
 
 			}

@@ -19,6 +19,9 @@ type Param struct {
 	QueryHighlight  string
 	Hightliter      map[string][]Span
 	HightliterCtr   int
+	RepeatMeasures  [][2]int
+
+	HighlighterRepeat map[string]Span
 
 	Diagnostic   *DiagParam
 	Render       *RenderParam
@@ -192,4 +195,22 @@ func IgnoreNewLine(ctx context.Context) bool {
 	}
 
 	return true
+}
+
+func SetRepeats(ctx context.Context, repeats [][2]int) {
+	p, ok := GetParamFromContext(ctx)
+	if !ok {
+		return
+	}
+	p.RepeatMeasures = repeats
+
+}
+
+func GetRepeats(ctx context.Context) [][2]int {
+	p, ok := GetParamFromContext(ctx)
+	if !ok {
+		return nil
+	}
+	return p.RepeatMeasures
+
 }

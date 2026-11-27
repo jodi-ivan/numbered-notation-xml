@@ -9,11 +9,19 @@ import (
 	"github.com/jodi-ivan/numbered-notation-xml/svc/repository"
 )
 
+type SpanWithKey struct {
+	Key  string `json:"key"`
+	Syll string `json:"syll"`
+	Span
+}
+type Span struct {
+	Start int `json:"start"`
+	End   int `json:"end"`
+}
 type VerseDoc struct {
 	No      int    `json:"no"`
 	Content string `json:"content"`
-	Start   int    `json:"start"`
-	End     int    `json:"end"`
+	Span
 }
 
 type Document struct {
@@ -31,6 +39,7 @@ type Document struct {
 	Copyright     string           `json:"copyright,omitempty"`
 	MusicCredit   string           `json:"music"`
 	Title_ngram   string           `json:"title_ngram"`
+	ContentMap    []SpanWithKey    `json:"content_map,omitempty"`
 }
 
 func GetOriginalTitle(metadata *repository.HymnMetadata) []string {
@@ -79,6 +88,7 @@ func BuildDocument(repo repository.Repository, num int, vaiant ...string) (*Docu
 		doc.Variant = vaiant[0]
 		doc.ID += vaiant[0]
 	}
+	contentMapping := []SpanWithKey{}
 	verses := make([]VerseDoc, len(metadata.Verse)+1)
 	for verse := 1; verse <= len(metadata.Verse)+1; verse++ {
 		currCats := category.Lookup(num, verse)
@@ -89,8 +99,14 @@ func BuildDocument(repo repository.Repository, num int, vaiant ...string) (*Docu
 
 			cats[curr.H1] = append(cats[curr.H1], curr)
 		}
-		verses[verse-1] = VerseDoc{No: verse, Content: BuildContent(context.Background(), repo, metadata, verse)}
+		content, mapping := BuildContent(context.Background(), repo, metadata, verse)
+		if verse == 1 {
+			contentMapping = mapping
+		}
+		verses[verse-1] = VerseDoc{No: verse, Content: content}
 	}
+
+	doc.ContentMap = contentMapping
 
 	h2s := map[string]bool{} // Tracks unique H2 values
 	for _, cat := range cats {

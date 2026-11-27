@@ -146,6 +146,12 @@ func highlightOne(m entity.SearchMatch, truncateVerse bool) HighlightSearchResul
 
 	res.Tier = TierOf(m)
 
+	res.ContentMapping = map[string]Span{}
+
+	for i, v := range m.ContentMapKey {
+		res.ContentMapping[v] = Span{m.ContentMapStart[i], m.ContentMapEnd[i]}
+	}
+
 	return res
 
 }

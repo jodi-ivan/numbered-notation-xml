@@ -27,5 +27,6 @@ type HighlightSearchResult struct {
 	MoreVerses int                   `json:"moreverses,omitempty"`
 	Tier       HitTier               `json:"tier,omitempty"`
 
-	TotalHitVerse int `json:"total_verse,omitempty"`
+	TotalHitVerse  int             `json:"total_verse,omitempty"`
+	ContentMapping map[string]Span `json:"content_mapping"`
 }

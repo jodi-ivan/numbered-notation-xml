@@ -75,12 +75,15 @@ func init() {
 
 }
 
-type queryOption struct{}
+type queryOption struct {
+	withContentMap bool
+}
 
 type QueryOption func(*queryOption) query.Query
 
 func WithDocIDs(id ...string) QueryOption {
 	return func(qo *queryOption) query.Query {
+		qo.withContentMap = true
 		return core.NewDocIDQuery(id)
 	}
 }
@@ -171,9 +174,9 @@ func BuildQuery(ctx context.Context, term string, opts ...QueryOption) *core.Sea
 
 	combined1 := core.NewDisjunctionQuery(q, q2, q3)
 
+	qo := &queryOption{}
 	queries := []query.Query{combined1}
 	for _, opt := range opts {
-		qo := &queryOption{}
 		query := opt(qo)
 		queries = append(queries, query)
 	}
@@ -181,6 +184,9 @@ func BuildQuery(ctx context.Context, term string, opts ...QueryOption) *core.Sea
 	searchRequest := core.NewSearchRequest(core.NewConjunctionQuery(queries...))
 	searchRequest.IncludeLocations = true
 	searchRequest.Fields = []string{"hymn_no", "content", "title", "verses.no", "verses.content", "verses.start", "verses.end", "variant", "original_title"}
+	if qo.withContentMap {
+		searchRequest.Fields = append(searchRequest.Fields, "content_map.key", "content_map.start", "content_map.end")
+	}
 	searchRequest.Highlight = core.NewHighlight()
 	searchRequest.Explain = true
 
@@ -210,9 +216,13 @@ func NewSearchMatch(hit *search.DocumentMatch) entity.SearchMatch {
 		},
 		Content:       asString(hit.Fields["content"]),
 		ContentVerse:  asString(hit.Fields["verses.content"]),
-		VersePosNo:    asFloats(hit.Fields["verses.no"]),
-		VersePosStart: asFloats(hit.Fields["verses.start"]),
-		VersePosEnd:   asFloats(hit.Fields["verses.end"]),
+		VersePosNo:    asNumeric[float64](hit.Fields["verses.no"]),
+		VersePosStart: asNumeric[float64](hit.Fields["verses.start"]),
+		VersePosEnd:   asNumeric[float64](hit.Fields["verses.end"]),
+
+		ContentMapStart: asNumeric[int](hit.Fields["content_map.start"]),
+		ContentMapEnd:   asNumeric[int](hit.Fields["content_map.end"]),
+		ContentMapKey:   asStrings(hit.Fields["content_map.key"]),
 	}
 
 	// hit.Locations: field -> term -> []*Location
@@ -228,7 +238,6 @@ func NewSearchMatch(hit *search.DocumentMatch) entity.SearchMatch {
 		}
 	}
 	for _, ps := range m.FieldHit {
-		ps := ps
 		sort.Slice(ps, func(i, j int) bool { return ps[i].Start < ps[j].Start })
 	}
 	return m
@@ -250,6 +259,20 @@ func asString(v interface{}) string {
 	return ""
 }
 
+func asStrings(v interface{}) []string {
+	collection, ok := v.([]interface{})
+	if !ok {
+		return nil
+	}
+
+	result := make([]string, 0, len(collection))
+
+	for _, v := range collection {
+		result = append(result, v.(string))
+	}
+	return result
+}
+
 func asInt(v interface{}) int {
 	if f, ok := v.(float64); ok {
 		return int(f)
@@ -257,15 +280,20 @@ func asInt(v interface{}) int {
 	return 0
 }
 
-func asFloats(v interface{}) []float64 {
+func asNumeric[T float64 | int](v interface{}) []T {
 	switch t := v.(type) {
 	case float64:
-		return []float64{t}
+		return []T{T(t)}
+	case int:
+		return []T{T(t)}
 	case []interface{}:
-		out := make([]float64, 0, len(t))
+		out := make([]T, 0, len(t))
 		for _, e := range t {
-			if f, ok := e.(float64); ok {
-				out = append(out, f)
+			switch n := e.(type) {
+			case float64:
+				out = append(out, T(n))
+			case int:
+				out = append(out, T(n))
 			}
 		}
 		return out

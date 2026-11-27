@@ -21,4 +21,8 @@ type SearchMatch struct {
 	VersePosNo    []float64
 	VersePosStart []float64
 	VersePosEnd   []float64
+
+	ContentMapStart []int
+	ContentMapEnd   []int
+	ContentMapKey   []string
 }

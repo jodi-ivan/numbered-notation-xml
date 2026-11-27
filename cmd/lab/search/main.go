@@ -150,11 +150,30 @@ func main() {
 	ogMap := bleve.NewTextFieldMapping()
 	ogMap.Store = true
 
+	// content mapping
+	contentMapMapping := bleve.NewDocumentMapping()
+	contentMapMapping.Dynamic = false
+
+	startContentMapMapping := bleve.NewNumericFieldMapping()
+	startContentMapMapping.Store = true
+
+	endContentMapMapping := bleve.NewNumericFieldMapping()
+	endContentMapMapping.Store = true
+
+	keyContentMapMapping := bleve.NewTextFieldMapping()
+	keyContentMapMapping.Store = true
+
+	// Map specific known map keys to the sectionMapping
+	contentMapMapping.AddFieldMappingsAt("start", startContentMapMapping)
+	contentMapMapping.AddFieldMappingsAt("end", endContentMapMapping)
+	contentMapMapping.AddFieldMappingsAt("key", keyContentMapMapping)
+
 	versesMapping.AddFieldMappingsAt("no", noMapping)
 	versesMapping.AddFieldMappingsAt("content", verseContentMapping)
 	versesMapping.AddFieldMappingsAt("start", startMapping)
 	versesMapping.AddFieldMappingsAt("end", endMapping)
 	docMapping.AddSubDocumentMapping("verses", versesMapping)
+	docMapping.AddSubDocumentMapping("content_map", contentMapMapping)
 	docMapping.AddFieldMappingsAt("variant", variantMapping)
 	docMapping.AddFieldMappingsAt("hymn_no", hymnMap)
 	docMapping.AddFieldMappingsAt("title", titleMap)
